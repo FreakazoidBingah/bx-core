@@ -458,6 +458,7 @@ lite = nil,
 button = nil,
 buttonPos = nil,
 watermark = false,
+style = nil,
 keylist = false,
 blur = false,
 key = nil,
@@ -1138,6 +1139,7 @@ Corner(W.BgImage, 14)
 W:_bgImage()
 W._side = SIDE
 local SideTint = New("Frame", { Name = "SideTint", Size = UDim2sc(1, 1), Theme = { BackgroundColor3 = "surface" }, Parent = Main })
+W.SideTint = SideTint
 Corner(SideTint, 14)
 local SideGrad = New("UIGradient", { Parent = SideTint })
 local function syncSide()
@@ -1153,6 +1155,7 @@ W.SideLine = New("Frame", { Position = UDim2off(SIDE, 0), Size = UDim2new(0, 1, 
 local Side = New("Frame", { Name = "Sidebar", BackgroundTransparency = 1, Size = UDim2new(0, SIDE, 1, 0), Parent = Main })
 W.Side = Side
 local Brand = New("Frame", { Name = "Brand", BackgroundTransparency = 1, Size = UDim2new(1, 0, 0, 72), Parent = Side })
+W.Brand = Brand
 do
 local glow = New("ImageLabel", {
 BackgroundTransparency = 1,
@@ -1276,6 +1279,7 @@ end
 local Content = New("Frame", { Name = "Content", BackgroundTransparency = 1, Position = UDim2off(SIDE + 1, 0), Size = UDim2new(1, -SIDE - 1, 1, 0), Parent = Main })
 W.Content = Content
 local Top = New("Frame", { Name = "Top", BackgroundTransparency = 1, Size = UDim2new(1, 0, 0, TOP), Parent = Content })
+W.Top = Top
 New("Frame", { Position = UDim2new(0, 0, 1, -1), Size = UDim2new(1, 0, 0, 1), BorderSizePixel = 0, Theme = { BackgroundColor3 = "line" }, Parent = Top })
 W.PageTitle = Label({ Text = "", Font = F.display, Size = 25, Pos = UDim2off(24, 11), Dim = UDim2new(1, -350, 0, 28), Truncate = true, Parent = Top })
 W.PageSub = Label({ Text = "", Size = 12, Color = "muted", Pos = UDim2off(24, 39), Dim = UDim2new(1, -350, 0, 16), Truncate = true, Parent = Top })
@@ -1492,6 +1496,10 @@ W:_glide(false)
 end)
 W:_buildSigil()
 W:SetToggleKey(W.ToggleKey)
+W.Style = "Classic"
+if self.Prefs.style and self.Prefs.style ~= "Classic" then
+W:SetStyle(self.Prefs.style)
+end
 local petals = self.Prefs.petals
 if petals == nil then
 petals = not W.Lite
@@ -2275,18 +2283,24 @@ List(tab.Left, nil, 14)
 List(tab.Right, nil, 14)
 end
 table.insert(self.Tabs, tab)
+tab._idx = #self.Tabs
+self:_styleTab(tab)
 if not self.Current then
 self:Select(tab, true)
+if self.Style == "Launcher" then
+self:Home(true)
+end
 end
 return tab
 end
 function Window:Select(tab, instant)
-if self.Current == tab then
+if self.Current == tab and not self._home then
 return
 end
 local old = self.Current
 self.Current = tab
 self:_closePopup()
+self:_styleSelect(tab, old)
 tab:_show()
 if old then
 old.Page.Visible = false
@@ -2298,17 +2312,29 @@ tab.LabelText.FontFace = F.semi
 refresh(tab.LabelText, 0.2)
 refresh(tab.IconImg, 0.2)
 tab.Page.Visible = true
-if not instant then
+local still = instant or self.Lite
+local fade = not still and (self.Style == "Top Tabs" or self.Style == "Launcher")
+if fade then
+tab.Page.Position = UDim2off(0, 0)
+if self.Style == "Top Tabs" then
+self:_slide(tab.Page, self._fadeFrom, old and old._idx and tab._idx and tab._idx < old._idx and -1 or 1)
+else
+self:_fade(tab.Page, self._fadeFrom)
+end
+end
+if not still then
+if not fade then
 tab.Page.Position = UDim2off(0, 14)
 tween(tab.Page, { Position = UDim2off(0, 0) }, 0.38)
+end
 self.PageTitle.TextTransparency = 1
 self.PageSub.TextTransparency = 1
-tween(self.PageTitle, { TextTransparency = 0 }, 0.3)
-tween(self.PageSub, { TextTransparency = 0 }, 0.4)
+tween(self.PageTitle, { TextTransparency = 0 }, fade and 0.5 or 0.3, fade and Enum.EasingStyle.Sine or nil)
+tween(self.PageSub, { TextTransparency = 0 }, fade and 0.5 or 0.4, fade and Enum.EasingStyle.Sine or nil)
 end
 self.PageTitle.Text = tab.Name
 self.PageSub.Text = tab.Subtitle
-self.PageTitle.Position = UDim2off(24, tab.Subtitle == "" and 19 or 11)
+self.PageTitle.Position = UDim2off(self._tx or 24, tab.Subtitle == "" and 19 or 11)
 if self.SearchBox.Text ~= "" or self.Results.Visible then
 self.SearchBox.Text = ""
 self.Results.Visible = false
@@ -2370,16 +2396,21 @@ self._firstHit = nil
 local cur = self.Current
 if q == "" then
 self.Results.Visible = false
-if cur then
+if self._home then
+self:_homeView()
+elseif cur then
 cur.Page.Visible = true
 self.PageTitle.Text = cur.Name
 self.PageSub.Text = cur.Subtitle
-self.PageTitle.Position = UDim2off(24, cur.Subtitle == "" and 19 or 11)
+self.PageTitle.Position = UDim2off(self._tx or 24, cur.Subtitle == "" and 19 or 11)
 end
 return
 end
 if cur then
 cur.Page.Visible = false
+end
+if self.Grid then
+self.Grid.Visible = false
 end
 self:_closePopup()
 self.Results.Visible = true
@@ -2401,7 +2432,7 @@ end
 end
 self.PageTitle.Text = "Search"
 self.PageSub.Text = total == 0 and ("Nothing matches “" .. q .. "”") or (total .. (total == 1 and " match" or " matches") .. " across all menus" .. (total > MAX and (" · showing the first " .. MAX) or ""))
-self.PageTitle.Position = UDim2off(24, 11)
+self.PageTitle.Position = UDim2off(self._tx or 24, 11)
 if total == 0 then
 local e = New("Frame", { BackgroundTransparency = 1, Size = UDim2new(1, 0, 0, 120), Parent = list })
 Label({ Text = "Try a shorter word, or the name of a page or section.", Size = 13, Color = "muted", AlignX = CENTER, Dim = UDim2sc(1, 1), Parent = e })
@@ -2466,7 +2497,7 @@ function Window:_jumpTo(it)
 local tab = it.Tab
 self.SearchBox.Text = ""
 self:_search("")
-if self.Current ~= tab then
+if self.Current ~= tab or self._home then
 self:Select(tab)
 end
 local opened = false
@@ -2581,6 +2612,7 @@ local sec = Container._new(W, self, nil, nil, nil)
 sec.Name = o.Name or "Section"
 sec.Section = sec
 sec.Collapsed = not open
+sec._home = col
 local col2, chev, sep
 local function materialize()
 if sec._mat then
@@ -2595,7 +2627,7 @@ AutomaticSize = AutoY,
 BackgroundTransparency = tonumber(Binger.Prefs.panel) or 0.35,
 Theme = { BackgroundColor3 = "panel" },
 LayoutOrder = order,
-Parent = col,
+Parent = rawget(sec, "_col") or col,
 })
 Corner(card, 13)
 Stroke(card, "line")
@@ -2714,6 +2746,9 @@ else
 setmetatable(sec, Container._lazySection)
 end
 table.insert(self.Sections, sec)
+if self._three then
+self:_queuePlace()
+end
 return sec
 end
 function Tab:_show()
@@ -6383,13 +6418,16 @@ self.Compact = on and true or false
 self._side = w
 self.Side.Size = UDim2new(0, w, 1, 0)
 self.SideLine.Position = UDim2off(w, 0)
+local classic = (self.Style or "Classic") == "Classic"
+if classic then
 self.Content.Position = UDim2off(w + 1, 0)
 self.Content.Size = UDim2new(1, -w - 1, 1, 0)
+end
 if self._syncSide then
 self._syncSide()
 end
 for _, x in ipairs(self._wideOnly or {}) do
-x.Visible = not on
+x.Visible = not on or not classic
 end
 for _, t in ipairs(self.Tabs) do
 if t.LabelText then
@@ -6412,6 +6450,493 @@ local w = self.Windows[1]
 if w then
 w:SetCompact(on)
 end
+end
+local STYLES = { Classic = true, ["Top Tabs"] = true, Launcher = true }
+Binger.Styles = { "Classic", "Top Tabs", "Launcher" }
+local GAP = 14
+local ROW_H = { Slider = 58, Dropdown = 66, Input = 66, Label = 24, Text = 24, Progress = 50, Image = 120, Group = 50 }
+local BTN_H, BTN_GAP, BTN_MIN = 28, 6, 96
+local function cells(tabs, key, per, h, gap)
+local i = 0
+for _, t in ipairs(tabs) do
+local b = t[key]
+if b then
+local col, row = i % per, math.floor(i / per)
+b.Size = UDim2new(1 / per, -gap * (per - 1) / per, 0, h)
+b.Position = UDim2new(col / per, col * gap / per, 0, row * (h + gap))
+i += 1
+end
+end
+return math.ceil(i / per)
+end
+function Tab:_place()
+self._placeQueued = false
+if not self._three then
+for _, sec in ipairs(self.Sections) do
+rawset(sec, "_col", nil)
+local card = rawget(sec, "Card")
+if card and card.Parent ~= sec._home then
+card.Parent = sec._home
+end
+end
+return
+end
+local rows = {}
+for _, it in ipairs(self.Items) do
+local s = it.Section
+if s and not it.Hidden then
+rows[s] = (rows[s] or 0) + (ROW_H[it.Kind] or 40) + 12
+end
+end
+local cols, hs = { self.Left, self.Mid, self.Right }, { 0, 0, 0 }
+for _, sec in ipairs(self.Sections) do
+local k = 1
+for i = 2, 3 do
+if hs[i] < hs[k] then
+k = i
+end
+end
+hs[k] += 46 + GAP + (sec.Collapsed and 0 or 30 + (rows[sec] or 0))
+rawset(sec, "_col", cols[k])
+local card = rawget(sec, "Card")
+if card and card.Parent ~= cols[k] then
+card.Parent = cols[k]
+end
+end
+end
+function Tab:_queuePlace()
+if self._placeQueued then
+return
+end
+self._placeQueued = true
+task.delay(0.2, function()
+if self._placeQueued and not Binger._unloaded then
+self:_place()
+end
+end)
+end
+function Tab:_cols(three)
+if not self.Right then
+return
+end
+three = three and true or false
+if three and not self.Mid then
+self.Mid = New("Frame", { Name = "Mid", BackgroundTransparency = 1, AutomaticSize = AutoY, Parent = self.Wrap })
+List(self.Mid, nil, GAP)
+end
+self._three = three
+local w = three and 1 / 3 or 0.5
+local cut = three and GAP * 2 / 3 or GAP / 2
+self.Left.Size = UDim2new(w, -cut, 0, 0)
+self.Right.Size = UDim2new(w, -cut, 0, 0)
+self.Right.Position = UDim2new(1 - w, cut, 0, 0)
+if self.Mid then
+self.Mid.Visible = three
+self.Mid.Size = UDim2new(w, -cut, 0, 0)
+self.Mid.Position = UDim2new(w, GAP - cut, 0, 0)
+end
+self:_place()
+end
+function Window:_topBar()
+if self.TopBar then
+return self.TopBar
+end
+local W = self
+local bar = New("Frame", { Name = "TopTabs", BackgroundTransparency = 1, Visible = false, Position = UDim2off(0, TOP), Size = UDim2new(1, 0, 0, 0), Parent = self.Content })
+local inner = New("Frame", { BackgroundTransparency = 1, Position = UDim2off(14, 8), Size = UDim2new(1, -28, 1, -16), Parent = bar })
+New("Frame", { Position = UDim2new(0, 0, 1, -1), Size = UDim2new(1, 0, 0, 1), BorderSizePixel = 0, Theme = { BackgroundColor3 = "line" }, Parent = bar })
+self.TopBar, self.TopInner = bar, inner
+self.Holder:GetPropertyChangedSignal("Size"):Connect(function()
+if W.Style == "Top Tabs" then
+W:_layoutTop()
+end
+end)
+return bar
+end
+function Window:_layoutTop()
+if not self.TopBar then
+return
+end
+local n = math.max(#self.Tabs, 1)
+local w = self.Holder.Size.X.Offset - 28
+local per = math.min(math.ceil(n / 2), math.max(1, math.floor((w + BTN_GAP) / (BTN_MIN + BTN_GAP))))
+local rows = math.ceil(n / per)
+cells(self.Tabs, "TopBtn", per, BTN_H, BTN_GAP)
+local h = rows * BTN_H + (rows - 1) * BTN_GAP + 16
+self.TopBar.Size = UDim2new(1, 0, 0, h)
+self._barH = h
+self:_pagesFrame()
+end
+function Window:_topButton(tab)
+local W = self
+local b = New("TextButton", { Name = tab.Name, Text = "", AutoButtonColor = false, BackgroundTransparency = 0.55, LayoutOrder = tab._idx or 0, Theme = { BackgroundColor3 = "field" }, Parent = self.TopInner })
+Corner(b, 8)
+local ic = Icon(tab.IconName or "chevright", 14, "accent", b)
+ic.AnchorPoint = V2(0, 0.5)
+ic.Position = UDim2new(0, 8, 0.5, 0)
+Reg[ic].ImageColor3 = function(t)
+return t.navIcon or t.accent
+end
+refresh(ic)
+local lb = Label({ Text = tab.Name, Font = F.medium, Size = 12, Color = "muted", Pos = UDim2off(27, 0), Dim = UDim2new(1, -31, 1, 0), Truncate = true, Parent = b })
+Reg[lb].TextColor3 = function(t)
+return W.Current == tab and t.text or t.muted
+end
+refresh(lb)
+hover(b, function()
+if W.Current ~= tab then
+tween(b, { BackgroundTransparency = 0.3 }, 0.15)
+tween(lb, { TextColor3 = T.text }, 0.15)
+end
+end, function()
+W:_markTop(tab, 0.2)
+end)
+b.MouseButton1Click:Connect(function()
+W:Select(tab)
+end)
+tab.TopBtn, tab.TopLbl = b, lb
+self:_markTop(tab)
+end
+function Window:_markTop(tab, t)
+local b = tab.TopBtn
+if not b then
+return
+end
+local on = self.Current == tab
+Reg[b].BackgroundColor3 = on and "hover" or "field"
+if t then
+tween(b, { BackgroundTransparency = on and 0.15 or 0.55 }, t)
+else
+b.BackgroundTransparency = on and 0.15 or 0.55
+end
+tab.TopLbl.FontFace = on and F.semi or F.medium
+refresh(b, t)
+refresh(tab.TopLbl, t)
+end
+function Window:_grid()
+if self.Grid then
+return self.Grid
+end
+local W = self
+local g = New("ScrollingFrame", {
+Name = "Launcher",
+Visible = false,
+BackgroundTransparency = 1,
+BorderSizePixel = 0,
+Size = UDim2sc(1, 1),
+CanvasSize = UDim2off(0, 0),
+AutomaticCanvasSize = AutoY,
+ScrollBarThickness = 3,
+ScrollingDirection = Enum.ScrollingDirection.Y,
+Theme = { ScrollBarImageColor3 = "lineStrong" },
+Parent = self.Pages,
+})
+local inner = New("Frame", { BackgroundTransparency = 1, Position = UDim2off(16, 16), Size = UDim2new(1, -36, 0, 0), Parent = g })
+self.Grid, self.GridInner = g, inner
+local back = New("TextButton", {
+Name = "Back",
+Text = "",
+AutoButtonColor = false,
+Visible = false,
+AnchorPoint = V2(0, 0.5),
+Position = UDim2new(0, SIDE - 8, 0.5, 0),
+Size = UDim2off(32, 32),
+BackgroundTransparency = 0.55,
+Theme = { BackgroundColor3 = "field" },
+Parent = self.Top,
+})
+Corner(back, 9)
+Stroke(back, "line")
+local bi = Icon("chevright", 16, "text", back)
+bi.AnchorPoint = V2(0.5, 0.5)
+bi.Position = UDim2sc(0.5, 0.5)
+bi.Rotation = 180
+hover(back, function()
+tween(back, { BackgroundTransparency = 0.15 }, 0.15)
+end, function()
+tween(back, { BackgroundTransparency = 0.55 }, 0.2)
+end)
+back.MouseButton1Click:Connect(function()
+W:Home()
+end)
+self.BackBtn = back
+self.Holder:GetPropertyChangedSignal("Size"):Connect(function()
+W:_layoutGrid()
+end)
+self:_layoutGrid()
+return g
+end
+function Window:_layoutGrid()
+local w = self.Holder.Size.X.Offset - 36
+local per = math.clamp(math.floor((w + 12) / 170), 2, 6)
+local rows = cells(self.Tabs, "Tile", per, 96, 12)
+self.GridInner.Size = UDim2new(1, -36, 0, rows * 108 + 18)
+end
+function Window:_tile(tab)
+local W = self
+local b = New("TextButton", {
+Name = tab.Name,
+Text = "",
+AutoButtonColor = false,
+BackgroundTransparency = tonumber(Binger.Prefs.panel) or 0.35,
+LayoutOrder = tab._idx or 0,
+Theme = { BackgroundColor3 = "panel" },
+Parent = self.GridInner,
+})
+Corner(b, 13)
+local st = Stroke(b, "line")
+local ic = Icon(tab.IconName or "chevright", 30, "accent", b)
+ic.AnchorPoint = V2(0.5, 0.5)
+ic.Position = UDim2new(0.5, 0, 0, 38)
+Reg[ic].ImageColor3 = function(t)
+return t.navIcon or t.accent
+end
+refresh(ic)
+Label({ Text = tab.Name, Font = F.semi, Size = 13, AlignX = CENTER, Pos = UDim2off(6, 62), Dim = UDim2new(1, -12, 0, 20), Truncate = true, Parent = b })
+hover(b, function()
+tween(b, { BackgroundColor3 = T.hover }, 0.15)
+tween(st, { Color = T.accent }, 0.15)
+end, function()
+refresh(b, 0.2)
+refresh(st, 0.2)
+end)
+b.MouseButton1Click:Connect(function()
+W:Select(tab)
+end)
+tab.Tile = b
+end
+function Window:_homeView()
+local g = self:_grid()
+if self.Current then
+self.Current.Page.Visible = false
+end
+g.Visible = true
+self.PageTitle.Text = "Home"
+self.PageSub.Text = "Pick a page"
+self:_chrome()
+end
+function Window:Home(instant)
+if self.Style ~= "Launcher" then
+return
+end
+self:_closePopup()
+local from = not self._home and self.Current and self.Current.Page.Visible and self.Current.Page or nil
+self._home = true
+if self.SearchBox.Text ~= "" then
+self.SearchBox.Text = ""
+end
+self.Results.Visible = false
+self:_homeView()
+if not instant and not self.Lite then
+self.PageTitle.TextTransparency = 1
+tween(self.PageTitle, { TextTransparency = 0 }, 0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+self:_fade(self.Grid, from)
+end
+end
+function Window:_slide(newObj, oldObj, dir)
+self._slideTok = (self._slideTok or 0) + 1
+local tok = self._slideTok
+local prev = self._slideOld
+if prev and prev ~= newObj and prev ~= oldObj then
+prev.Visible = false
+prev.Position = UDim2off(0, 0)
+end
+local ease, io, t = Enum.EasingStyle.Quint, Enum.EasingDirection.Out, 0.45
+newObj.Visible = true
+newObj.Position = UDim2new(dir, 0, 0, 0)
+tween(newObj, { Position = UDim2off(0, 0) }, t, ease, io)
+self._slideOld = nil
+if oldObj and oldObj ~= newObj then
+oldObj.Visible = true
+oldObj.Position = UDim2off(0, 0)
+tween(oldObj, { Position = UDim2new(-dir, 0, 0, 0) }, t, ease, io)
+self._slideOld = oldObj
+task.delay(t + 0.02, function()
+if self._slideTok == tok and oldObj ~= (self.Current and self.Current.Page) then
+oldObj.Visible = false
+oldObj.Position = UDim2off(0, 0)
+end
+end)
+end
+end
+function Window:_fade(newObj, oldObj)
+if self.Lite or not newObj then
+return
+end
+self._fadeTok = (self._fadeTok or 0) + 1
+local tok = self._fadeTok
+local function group(name)
+local g = self[name]
+if not g then
+g = New("CanvasGroup", { Name = name, BackgroundTransparency = 1, Size = UDim2sc(1, 1), Visible = false, Parent = self.Pages })
+self[name] = g
+end
+for _, c in ipairs(g:GetChildren()) do
+if c:IsA("GuiObject") then
+if g == self._fadeOutG then
+c.Visible = false
+end
+c.Parent = self.Pages
+end
+end
+return g
+end
+local gin, gout = group("_fadeInG"), group("_fadeOutG")
+newObj.Parent = gin
+newObj.Visible = true
+gin.GroupTransparency = 1
+gin.Visible = true
+local ease, io = Enum.EasingStyle.Sine, Enum.EasingDirection.InOut
+tween(gin, { GroupTransparency = 0 }, 0.5, ease, io)
+if oldObj and oldObj ~= newObj then
+oldObj.Parent = gout
+oldObj.Visible = true
+gout.GroupTransparency = 0
+gout.Visible = true
+tween(gout, { GroupTransparency = 1 }, 0.35, ease, io)
+end
+task.delay(0.52, function()
+if self._fadeTok ~= tok or Binger._unloaded then
+return
+end
+for _, g in ipairs({ gin, gout }) do
+for _, c in ipairs(g:GetChildren()) do
+if c:IsA("GuiObject") then
+if g == gout then
+c.Visible = false
+end
+c.Parent = self.Pages
+end
+end
+g.Visible = false
+end
+end)
+end
+function Window:_chrome()
+local st = self.Style or "Classic"
+local back = st == "Launcher" and not self._home
+local tx = st == "Classic" and 24 or SIDE - 8 + (back and 42 or 0)
+self._tx = tx
+if self.BackBtn then
+self.BackBtn.Visible = back
+end
+self.PageTitle.Position = UDim2off(tx, self.PageSub.Text == "" and 19 or 11)
+self.PageSub.Position = UDim2off(tx, 39)
+self.PageTitle.Size = UDim2new(1, -326 - tx, 0, 28)
+self.PageSub.Size = UDim2new(1, -326 - tx, 0, 16)
+end
+function Window:_pagesFrame()
+local y = TOP + (self.Style == "Top Tabs" and self._barH or 0)
+self.Pages.Position = UDim2off(0, y)
+self.Pages.Size = UDim2new(1, 0, 1, -y - FOOT)
+end
+function Window:_styleTab(tab)
+if (self.Style or "Classic") == "Classic" then
+return
+end
+tab:_cols(true)
+if self.TopBar and not tab.TopBtn then
+self:_topButton(tab)
+end
+if self.Grid and not tab.Tile then
+self:_tile(tab)
+self:_layoutGrid()
+end
+if self.Style == "Top Tabs" then
+self:_layoutTop()
+end
+end
+function Window:_styleSelect(tab, old)
+self._fadeFrom = not self.Results.Visible and (self._home and self.Grid or old and old.Page) or nil
+self._home = false
+if self.Grid then
+self.Grid.Visible = false
+end
+if tab._three then
+tab:_place()
+end
+self:_chrome()
+for _, t in ipairs(self.Tabs) do
+if t.TopBtn then
+self:_markTop(t, 0.2)
+end
+end
+end
+function Window:SetStyle(s)
+if not STYLES[s] then
+s = "Classic"
+end
+self.Style = s
+local classic, top, launch = s == "Classic", s == "Top Tabs", s == "Launcher"
+self:_closePopup()
+self.Side.Visible = classic
+self.SideLine.Visible = classic
+self.SideTint.Visible = classic
+local x = classic and self._side + 1 or 0
+self.Content.Position = UDim2off(x, 0)
+self.Content.Size = UDim2new(1, -x, 1, 0)
+self.Brand.Parent = classic and self.Side or self.Top
+self.Brand.Position = classic and UDim2off(0, 0) or UDim2off(0, -3)
+self.Brand.Size = classic and UDim2new(1, 0, 0, 72) or UDim2off(SIDE - 20, 72)
+for _, o in ipairs(self._wideOnly or {}) do
+o.Visible = not (classic and self.Compact)
+end
+if top then
+self:_topBar()
+end
+if launch then
+self:_grid()
+end
+if self.TopBar then
+self.TopBar.Visible = top
+end
+for _, t in ipairs(self.Tabs) do
+if classic then
+t:_cols(false)
+else
+self:_styleTab(t)
+end
+end
+if launch then
+self:Home(true)
+else
+self._home = false
+if self.Grid then
+self.Grid.Visible = false
+end
+local cur = self.Current
+if cur and not self.Results.Visible then
+cur:_show()
+cur.Page.Visible = true
+self.PageTitle.Text, self.PageSub.Text = cur.Name, cur.Subtitle
+end
+end
+if top then
+self:_layoutTop()
+end
+self:_pagesFrame()
+self:_chrome()
+for _, t in ipairs(self.Tabs) do
+self:_markTop(t)
+end
+if classic then
+task.defer(function()
+pcall(self._glide, self, false)
+end)
+end
+end
+function Binger:SetStyle(s)
+if not STYLES[s] then
+s = "Classic"
+end
+self.Prefs.style = s
+self:SavePrefs()
+for _, w in ipairs(self.Windows) do
+w:SetStyle(s)
+end
+end
+function Binger:GetStyle()
+return STYLES[self.Prefs.style] and self.Prefs.style or "Classic"
 end
 end
 return Binger
