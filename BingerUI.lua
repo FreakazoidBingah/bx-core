@@ -4602,6 +4602,11 @@ end
 Binger:_applyScale()
 Binger:SavePrefs()
 end })
+box:Dropdown({ Name = "UI Style", Description = "Classic: tabs down the left. Top Tabs: tab rows on top, 3 columns. Launcher: a grid of every tab.", Options = Binger.Styles, Default = Binger:GetStyle(), Callback = function(v)
+if v and v ~= Binger:GetStyle() then
+Binger:SetStyle(v)
+end
+end })
 box:Segmented({ Name = "Menu button", Options = { "Always", "Hidden", "Never" }, Default = Binger:ButtonMode(), Callback = function(v)
 P.button = v
 if w then
@@ -5668,6 +5673,11 @@ return
 end
 L:_applyScale()
 L:SavePrefs()
+end })
+ui:Dropdown({ Name = "UI Style", Description = "Classic: tabs down the left. Top Tabs: tab rows on top, 3 columns. Launcher: a grid of every tab.", Options = Binger.Styles, Default = Binger:GetStyle(), Callback = function(v)
+if v and v ~= Binger:GetStyle() then
+Binger:SetStyle(v)
+end
 end })
 ui:Keybind({ Name = "Menu key", Description = "Shows or hides this window.", Default = W.ToggleKey, Changed = function(k)
 if k then
