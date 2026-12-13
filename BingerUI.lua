@@ -1359,8 +1359,7 @@ local level, widthAt = 1, {}
 local function texts(lv, key, left)
 local t = ""
 if left ~= nil then
-if left >= 1e9 then t = "Lifetime"
-elseif left <= 0 then t = "Key expired"
+if left <= 0 then t = "Key expired"
 else t = dur(left) end
 end
 local k = (key and lv == 1) and ("Key: " .. key:sub(1, 4) .. string.rep("\u{2022}", 4)) or ""
@@ -1376,7 +1375,7 @@ end
 task.spawn(function()
 while not Binger.Unloaded and Top.Parent do
 local key, left = info()
-local on = key ~= nil or left ~= nil
+local on = left ~= nil and left < 1e9
 if on then
 local boxRight = KeyBox.AbsolutePosition.X + KeyBox.AbsoluteSize.X
 local tr = titleRight()
@@ -1392,8 +1391,8 @@ end
 local t, k = texts(level, key, left)
 timeL.Text, keyL.Text = t, k
 if left ~= nil then
-timeL.TextColor3 = (left < 1e9 and left < 600) and Color3.fromRGB(255, 92, 92)
-or ((left < 1e9 and left < 3600) and Color3.fromRGB(255, 181, 71) or Color3.fromRGB(77, 255, 166))
+timeL.TextColor3 = left < 600 and Color3.fromRGB(255, 92, 92)
+or (left < 3600 and Color3.fromRGB(255, 181, 71) or Color3.fromRGB(77, 255, 166))
 end
 keyL.Position = UDim2off(0, t == "" and 9 or 18)
 timeL.Position = UDim2off(0, k == "" and 8 or 0)
