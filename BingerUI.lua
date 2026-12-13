@@ -1336,7 +1336,7 @@ end)
 W.SearchBox = SearchBox
 do
 local KeyBox = New("Frame", { Name = "KeyInfo", AnchorPoint = V2(1, 0.5), Position = UDim2new(1, -316, 0.5, 0),
-Size = UDim2off(200, 34), BackgroundTransparency = 1, Visible = false, Parent = Top })
+Size = UDim2off(240, 34), BackgroundTransparency = 1, Visible = false, Parent = Top })
 local timeL = New("TextLabel", { BackgroundTransparency = 1, Size = UDim2new(1, 0, 0, 17), FontFace = F.semi, TextSize = 15,
 TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Color3.fromRGB(77, 255, 166), Text = "", Parent = KeyBox })
 local keyL = New("TextLabel", { BackgroundTransparency = 1, Position = UDim2off(0, 18), Size = UDim2new(1, 0, 0, 15), FontFace = F.body,
@@ -1352,8 +1352,8 @@ end
 local function fmt(s)
 s = math.max(0, math.floor(s))
 local d, h, m = s // 86400, s // 3600 % 24, s // 60 % 60
-if d > 0 then return ("%dd %dh %dm left"):format(d, h, m) end
-return ("%dh %dm %ds left"):format(h, m, s % 60)
+if d > 0 then return ("Key time remaining: %dd %dh %dm"):format(d, h, m) end
+return ("Key time remaining: %dh %dm"):format(h, m)
 end
 local shownOnce = false
 task.spawn(function()
@@ -1365,17 +1365,17 @@ if on then
 if left == nil then
 timeL.Text = ""
 elseif left >= 1e9 then
-timeL.Text, timeL.TextColor3 = "Lifetime key", Color3.fromRGB(77, 255, 166)
+timeL.Text, timeL.TextColor3 = "Key time remaining: Lifetime", Color3.fromRGB(77, 255, 166)
 else
 timeL.Text = left <= 0 and "Key expired" or fmt(left)
 timeL.TextColor3 = left < 600 and Color3.fromRGB(255, 92, 92) or (left < 3600 and Color3.fromRGB(255, 181, 71) or Color3.fromRGB(77, 255, 166))
 end
-keyL.Text = key and ("Key: " .. key) or ""
+keyL.Text = key and ("Key: " .. key:sub(1, 4) .. string.rep("\u{2022}", 4)) or ""
 keyL.Position = UDim2off(0, timeL.Text == "" and 9 or 18)
 if not shownOnce then
 shownOnce = true
-W.PageTitle.Size = UDim2new(1, -540, 0, 28)
-W.PageSub.Size = UDim2new(1, -540, 0, 16)
+W.PageTitle.Size = UDim2new(1, -580, 0, 28)
+W.PageSub.Size = UDim2new(1, -580, 0, 16)
 end
 end
 task.wait(1)
